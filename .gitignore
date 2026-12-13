@@ -1,1 +1,6 @@
 __pycache__/
+
+# Discord bot secrets and runtime state
+discord-server/bot/.env
+discord-server/bot/state.json
+discord-server/branding/src/.preview.html
