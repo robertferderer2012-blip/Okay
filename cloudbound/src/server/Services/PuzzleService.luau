@@ -18,6 +18,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
+local PuzzleLogic = require(Shared:WaitForChild("Logic"):WaitForChild("PuzzleLogic"))
 
 local Server = script.Parent.Parent
 local GameEvents = require(Server:WaitForChild("GameEvents"))
@@ -27,16 +28,9 @@ local Structures = require(Server:WaitForChild("World"):WaitForChild("Structures
 local PuzzleService = {}
 local Services
 
-local PALETTE = {
-	Color3.fromRGB(255, 90, 90),
-	Color3.fromRGB(90, 160, 255),
-	Color3.fromRGB(110, 220, 110),
-	Color3.fromRGB(255, 210, 70),
-	Color3.fromRGB(190, 110, 255),
-	Color3.fromRGB(255, 150, 60),
-}
-local COLOR_CYCLE = 4 -- Colors puzzles cycle through the first 4 palette colors
-local PLATE_LINGER = 6
+local PALETTE = PuzzleLogic.Palette
+local COLOR_CYCLE = PuzzleLogic.ColorCycle
+local PLATE_LINGER = PuzzleLogic.PlateLinger
 
 type Puzzle = {
 	World: any,

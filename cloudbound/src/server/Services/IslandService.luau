@@ -24,6 +24,7 @@ local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
 local Formulas = require(Shared:WaitForChild("Logic"):WaitForChild("Formulas"))
 local IslandGrid = require(Shared:WaitForChild("Logic"):WaitForChild("IslandGrid"))
 local Bonuses = require(Shared:WaitForChild("Logic"):WaitForChild("Bonuses"))
+local Requirements = require(Shared:WaitForChild("Logic"):WaitForChild("Requirements"))
 local Models = Shared:WaitForChild("Models")
 local BuildingModels = require(Models:WaitForChild("BuildingModels"))
 local Build = require(Models:WaitForChild("Build"))
@@ -81,28 +82,7 @@ local function findPlaced(data, uid: number)
 	return nil, nil
 end
 
-local function requirementsMet(data, requires): (boolean, string?)
-	if not requires then
-		return true
-	end
-	if requires.World and not data.Worlds[requires.World] then
-		local world = Content.World[requires.World]
-		return false, "Unlock " .. (world and world.Name or requires.World) .. " first"
-	end
-	if requires.IslandLevel and data.Island.Level < requires.IslandLevel then
-		return false, "Requires island level " .. requires.IslandLevel
-	end
-	if requires.Ascension and data.Ascension.Rank < requires.Ascension then
-		return false, "Requires Sky Ascension " .. requires.Ascension
-	end
-	if requires.Level and data.Level < requires.Level then
-		return false, "Requires level " .. requires.Level
-	end
-	if requires.Event and not Content.IsEventActive(requires.Event) then
-		return false, "Only available during its seasonal event"
-	end
-	return true
-end
+local requirementsMet = Requirements.Met
 IslandService.RequirementsMet = requirementsMet
 
 local function themeAvailable(data, theme): boolean
@@ -122,15 +102,8 @@ end
 
 -- Production currently stored in a generator: amount, ratePerMinute, cap
 function IslandService:Stored(player: Player, placed, data): (number, number, number)
-	local building = Content.Building[placed.Id]
-	if not building or not building.Produces then
-		return 0, 0, 0
-	end
 	local bonus = Services.BonusService:Get(player)
-	local rate = Formulas.ProductionPerMinute(building, placed.Lv or 1, data) * (1 + (bonus and bonus.Production or 0))
-	local cap = rate * (building.CapMinutes or 120)
-	local elapsed = math.max(0, os.time() - (placed.T or os.time()))
-	return math.min(cap, elapsed / 60 * rate), rate, cap
+	return Formulas.StoredProduction(Content.Building[placed.Id], placed, data, bonus and bonus.Production or 0, os.time())
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -414,7 +387,7 @@ local function buildLandmarks(player: Player, plot: Plot)
 			seg.CanQuery = false
 			seg.CastShadow = false
 		end
-		halo:SetAttribute("Spin", 6)
+		halo:SetAttribute("Spin", 0.15)
 		halo.Parent = landmarks
 	end
 	-- ascension theme aura
@@ -699,24 +672,7 @@ local function placementCheck(data, buildingId: string, x: number, z: number, r:
 end
 
 local function refundFor(placed)
-	local building = Content.Building[placed.Id]
-	local refund = { Coins = 0, Resources = {} }
-	local function add(cost)
-		refund.Coins += (cost.Coins or 0)
-		for id, amount in (cost.Resources or {}) do
-			refund.Resources[id] = (refund.Resources[id] or 0) + amount
-		end
-	end
-	add(building.Cost or {})
-	for level = 2, placed.Lv or 1 do
-		add(Formulas.BuildingUpgradeCost(building, level))
-	end
-	local fraction = BuildingConfig.RefundFraction
-	refund.Coins = math.floor(refund.Coins * fraction)
-	for id, amount in refund.Resources do
-		refund.Resources[id] = math.floor(amount * fraction)
-	end
-	return refund
+	return Requirements.Refund(placed, Formulas.BuildingUpgradeCost)
 end
 
 function IslandService:Start()

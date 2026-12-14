@@ -128,6 +128,17 @@ function Formulas.ProductionPerMinute(building, level: number, data): number
 	return rate
 end
 
+-- Production waiting in a generator: stored, ratePerMinute, cap
+function Formulas.StoredProduction(building, placed, data, productionBonus: number, now: number): (number, number, number)
+	if not building or not building.Produces then
+		return 0, 0, 0
+	end
+	local rate = Formulas.ProductionPerMinute(building, placed.Lv or 1, data) * (1 + productionBonus)
+	local cap = rate * (building.CapMinutes or 120)
+	local elapsed = math.max(0, now - (placed.T or now))
+	return math.min(cap, elapsed / 60 * rate), rate, cap
+end
+
 function Formulas.AscensionRequirement(rank: number)
 	local reqs = Content.AscensionConfig.Requirements
 	return reqs[math.clamp(rank + 1, 1, #reqs)]

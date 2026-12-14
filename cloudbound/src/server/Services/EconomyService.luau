@@ -12,6 +12,7 @@ local Content = require(Shared:WaitForChild("Content"))
 local Net = require(Shared:WaitForChild("Net"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
 local Formulas = require(Shared:WaitForChild("Logic"):WaitForChild("Formulas"))
+local Requirements = require(Shared:WaitForChild("Logic"):WaitForChild("Requirements"))
 
 local Server = script.Parent.Parent
 local GameEvents = require(Server:WaitForChild("GameEvents"))
@@ -84,23 +85,7 @@ function EconomyService:AddResource(player: Player, resourceId: string, amount: 
 end
 
 function EconomyService:CanAfford(data, cost): (boolean, string?)
-	if not cost then
-		return true
-	end
-	if (cost.Coins or 0) > data.Coins then
-		return false, string.format("You need %s more coins", Format.Abbreviate((cost.Coins or 0) - data.Coins))
-	end
-	if (cost.Crystals or 0) > data.Crystals then
-		return false, string.format("You need %s more crystals", Format.Abbreviate((cost.Crystals or 0) - data.Crystals))
-	end
-	for resourceId, amount in (cost.Resources or {}) do
-		local have = data.Resources[resourceId] or 0
-		if have < amount then
-			local resource = Content.Resource[resourceId]
-			return false, string.format("You need %d more %s", amount - have, resource and resource.Name or resourceId)
-		end
-	end
-	return true
+	return Requirements.CanAfford(data, cost)
 end
 
 -- Atomically checks and deducts a cost. Returns ok, reason.

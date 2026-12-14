@@ -102,6 +102,8 @@ end
 function Build.Model(name: string, parent: Instance?): Model
 	local model = Instance.new("Model")
 	model.Name = name
+	-- stream every procedural model in one piece (no half-loaded buildings)
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	if parent then
 		model.Parent = parent
 	end

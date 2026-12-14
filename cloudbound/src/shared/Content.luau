@@ -241,6 +241,35 @@ function Content.ExplorationTotal(worldId: string): number
 	return total
 end
 
+-- How many of a world's exploration goals (landmarks, chests, artifacts, puzzle) a save has found
+function Content.ExplorationFound(worldId: string, data): number
+	local world = Content.World[worldId]
+	if not world or not data then
+		return 0
+	end
+	local exploration = data.Exploration
+	local found = 0
+	for _, zone in Content.Zones[worldId] do
+		if exploration.Zones[zone.Id] then
+			found += 1
+		end
+	end
+	for i = 1, world.Chests do
+		if exploration.Chests[worldId .. "_chest_" .. i] then
+			found += 1
+		end
+	end
+	for _, artifact in world.Artifacts do
+		if exploration.Artifacts[artifact.Id] then
+			found += 1
+		end
+	end
+	if world.Puzzle and exploration.Puzzles[worldId] then
+		found += 1
+	end
+	return found
+end
+
 function Content.IsEventActive(eventId: string, now: number?): boolean
 	if Events.ForceActive[eventId] then
 		return true
@@ -258,6 +287,21 @@ function Content.IsEventActive(eventId: string, now: number?): boolean
 	end
 	-- wraps over new year
 	return today >= startKey or today <= endKey
+end
+
+-- Unix time when a running event ends (end of its last day, UTC); nil if not running
+function Content.EventEndsAt(eventId: string, now: number?): number?
+	local event = Content.Event[eventId]
+	local t = now or os.time()
+	if not event or not event.End or Events.ForceActive[eventId] or not Content.IsEventActive(eventId, t) then
+		return nil
+	end
+	local date = os.date("!*t", t)
+	local year = date.year
+	if date.month * 100 + date.day > event.End.Month * 100 + event.End.Day then
+		year += 1 -- the event wraps over new year
+	end
+	return DateTime.fromUniversalTime(year, event.End.Month, event.End.Day, 23, 59, 59).UnixTimestamp
 end
 
 function Content.ActiveEvents(now: number?): { any }
