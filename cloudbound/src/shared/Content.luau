@@ -226,6 +226,15 @@ for _, event in Events.List do
 	for _, item in event.Shop do
 		item.Event = event.Id
 	end
+	-- an event without a region or shop is only a placeholder: it is never
+	-- announced or shown as running, so players never see an empty event
+	local hasWorld = false
+	for _, world in Content.Worlds do
+		if world.Event == event.Id then
+			hasWorld = true
+		end
+	end
+	event.HasContent = hasWorld or #event.Shop > 0
 end
 
 -- Helpers ---------------------------------------------------------------------------------------
@@ -275,7 +284,7 @@ function Content.IsEventActive(eventId: string, now: number?): boolean
 		return true
 	end
 	local event = Content.Event[eventId]
-	if not event or not event.Start or not event.End then
+	if not event or not event.Start or not event.End or not event.HasContent then
 		return false
 	end
 	local date = os.date("!*t", now or os.time())

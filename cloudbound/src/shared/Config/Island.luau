@@ -43,6 +43,7 @@ Island.Themes = {
 -- Plot layout around Green Cloud Island (plots are assigned on join).
 Island.PlotCount = 12
 Island.PlotRingRadius = 720
+Island.PlotRingSpacing = 300 -- extra rings (only if a server has more players than PlotCount)
 Island.PlotHeight = 60
 
 return Island

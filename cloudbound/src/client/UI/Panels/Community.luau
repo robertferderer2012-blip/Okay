@@ -122,11 +122,15 @@ local function renderEvents()
 	if #events == 0 then
 		local upcoming = {}
 		for _, event in Content.Events do
-			if event.Start then
+			if event.Start and event.HasContent then
 				table.insert(upcoming, string.format("%s %s (from %d/%d)", event.Icon, event.Name, event.Start.Month, event.Start.Day))
 			end
 		end
-		Kit.label(list, "No event is running right now.\nComing up: " .. table.concat(upcoming, ",  "), { Size = UDim2.new(1, -10, 0, 70), TextSize = 16, Wrap = true, Color = C.SubText })
+		local text = "No event is running right now."
+		if #upcoming > 0 then
+			text ..= "\nComing up: " .. table.concat(upcoming, ",  ")
+		end
+		Kit.label(list, text, { Size = UDim2.new(1, -10, 0, 70), TextSize = 16, Wrap = true, Color = C.SubText })
 		return
 	end
 	local order = 0

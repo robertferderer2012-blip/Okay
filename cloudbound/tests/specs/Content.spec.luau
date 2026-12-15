@@ -346,6 +346,18 @@ return function(t)
 			end
 		end)
 
+		it("never runs an event that has no region and no shop", function()
+			for _, event in Content.Events do
+				if not event.HasContent then
+					for month = 1, 12 do
+						local now = t.Loader.DateTime.fromUniversalTime(2026, month, 15, 12, 0, 0).UnixTimestamp
+						expect(Content.IsEventActive(event.Id, now)).toBeFalsy()
+					end
+				end
+			end
+			expect(Content.Event.frostlight.HasContent).toBeTruthy()
+		end)
+
 		it("sells event items for event currency only", function()
 			for _, event in Content.Events do
 				for _, item in event.Shop or {} do

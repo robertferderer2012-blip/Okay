@@ -425,22 +425,41 @@ end
 -- Plots
 ----------------------------------------------------------------------------------------------------
 
-local function claimPlot(player: Player): Plot?
+-- Plots sit on a ring around the hub. If a server ever holds more players than
+-- Island.PlotCount, extra plots are added on outer rings (staggered between
+-- the inner ones) so every player always gets their island.
+local function makePlot(index: number): Plot
+	local hub = Content.World.green.Origin
+	local ring = (index - 1) // Island.PlotCount
+	local slot = (index - 1) % Island.PlotCount
+	local angle = (slot + ring * 0.5) / Island.PlotCount * math.pi * 2
+	local radius = Island.PlotRingRadius + ring * Island.PlotRingSpacing
+	return {
+		Index = index,
+		Center = Vector3.new(hub.X + math.cos(angle) * radius, Island.PlotHeight, hub.Z + math.sin(angle) * radius),
+		Owner = nil,
+		Folder = nil,
+		Models = {},
+		Labels = {},
+		ClearRadius = terrainRadius(1) + 60,
+	}
+end
+
+local function claimPlot(player: Player): Plot
 	for _, plot in plots do
 		if not plot.Owner then
 			plot.Owner = player
 			return plot
 		end
 	end
-	return nil
+	local plot = makePlot(#plots + 1)
+	table.insert(plots, plot)
+	plot.Owner = player
+	return plot
 end
 
 local function setupIsland(player: Player)
 	local plot = claimPlot(player)
-	if not plot then
-		warn("[IslandService] no free plot for " .. player.Name)
-		return
-	end
 	playerPlot[player] = plot
 	local data = getData(player)
 	local folder = Instance.new("Folder")
@@ -680,19 +699,8 @@ function IslandService:Start()
 	islandsFolder.Name = "Islands"
 	islandsFolder.Parent = Workspace
 
-	local hub = Content.World.green.Origin
 	for i = 1, Island.PlotCount do
-		local angle = (i - 1) / Island.PlotCount * math.pi * 2
-		local center = Vector3.new(hub.X + math.cos(angle) * Island.PlotRingRadius, Island.PlotHeight, hub.Z + math.sin(angle) * Island.PlotRingRadius)
-		table.insert(plots, {
-			Index = i,
-			Center = center,
-			Owner = nil,
-			Folder = nil,
-			Models = {},
-			Labels = {},
-			ClearRadius = terrainRadius(1) + 60,
-		})
+		table.insert(plots, makePlot(i))
 	end
 
 	Services.DataService.Loaded:Connect(function(player)
