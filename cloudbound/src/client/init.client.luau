@@ -37,8 +37,12 @@ local Abilities = safeRequire(Controllers:WaitForChild("AbilityController"))
 local Building = safeRequire(Controllers:WaitForChild("BuildController"))
 local Tutorial = safeRequire(Controllers:WaitForChild("TutorialController"))
 
-step("Router", Router.Init)
-step("State", State.Start)
+step("Router", function()
+	Router.Init()
+end)
+step("State", function()
+	State.Start()
+end)
 
 -- Panels ------------------------------------------------------------------------------------------
 local panels = {}
@@ -53,8 +57,12 @@ for _, module in UI:WaitForChild("Panels"):GetChildren() do
 end
 
 -- Controllers: Init (create UI, no server traffic) -------------------------------------------------
-step("Feedback.Init", Feedback.Init)
-step("Hud.Init", Hud.Init)
+step("Feedback.Init", function()
+	Feedback.Init()
+end)
+step("Hud.Init", function()
+	Hud.Init()
+end)
 step("World.Init", function()
 	World.Init(Feedback)
 end)
@@ -73,11 +81,11 @@ step("Tutorial.Init", function()
 end)
 
 -- Cross-module wiring ------------------------------------------------------------------------------
-if panels.Island then
+if panels.Island and Building then
 	panels.Island.BuildController = Building
 end
 if panels.Trade then
-	panels.Trade.Toast = Feedback.Toast
+	panels.Trade.Toast = Feedback and Feedback.Toast
 	step("Trade.Start", function()
 		panels.Trade.Start(Router)
 	end)
@@ -88,18 +96,32 @@ if panels.Dialog then
 	end)
 end
 if panels.Settings then
-	panels.Settings.HasMusic = Feedback.HasMusic
-	panels.Settings.ReplayTutorial = Tutorial.Replay
+	panels.Settings.HasMusic = Feedback and Feedback.HasMusic
+	panels.Settings.ReplayTutorial = Tutorial and Tutorial.Replay
 end
 
 -- Controllers: Start --------------------------------------------------------------------------------
-step("Feedback.Start", Feedback.Start)
-step("Hud.Start", Hud.Start)
-step("World.Start", World.Start)
-step("Ambient.Start", Ambient.Start)
+step("Feedback.Start", function()
+	Feedback.Start()
+end)
+step("Hud.Start", function()
+	Hud.Start()
+end)
+step("World.Start", function()
+	World.Start()
+end)
+step("Ambient.Start", function()
+	Ambient.Start()
+end)
 step("Creatures.Start", function()
 	task.spawn(Creatures.Start) -- waits for the islands folder
 end)
-step("Abilities.Start", Abilities.Start)
-step("Building.Start", Building.Start)
-step("Tutorial.Start", Tutorial.Start)
+step("Abilities.Start", function()
+	Abilities.Start()
+end)
+step("Building.Start", function()
+	Building.Start()
+end)
+step("Tutorial.Start", function()
+	Tutorial.Start()
+end)

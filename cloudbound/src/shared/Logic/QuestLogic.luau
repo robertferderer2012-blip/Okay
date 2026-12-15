@@ -9,6 +9,7 @@
 
 local Content = require(script.Parent.Parent:WaitForChild("Content"))
 local Format = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("Format"))
+local Formulas = require(script.Parent:WaitForChild("Formulas"))
 
 local QuestLogic = {}
 
@@ -218,6 +219,46 @@ function QuestLogic.PickTemplates(templates, count: number, seed: number)
 		table.insert(picked, templates[indices[i]])
 	end
 	return picked
+end
+
+-- Mission templates may use placeholders that scale with the player:
+--   Amount "$sell" / "$xp" / "$weeklycoins", World "$highest"
+function QuestLogic.ResolveAmount(value, data): number
+	if type(value) == "number" then
+		return value
+	end
+	local scale = Formulas.RewardScale(data)
+	if value == "$sell" then
+		return math.max(100, math.floor(300 * scale / 50 + 0.5) * 50)
+	elseif value == "$xp" then
+		return math.max(100, math.floor(Formulas.XPToNext(data.Level) * 0.6 / 10 + 0.5) * 10)
+	elseif value == "$weeklycoins" then
+		return math.max(1000, math.floor(5000 * scale / 100 + 0.5) * 100)
+	end
+	return 1
+end
+
+-- A concrete daily/weekly mission for this save, built from a template
+function QuestLogic.MakeMission(template, data)
+	local objective = table.clone(template.Objective)
+	objective.Amount = QuestLogic.ResolveAmount(objective.Amount, data)
+	if objective.World == "$highest" then
+		objective.World = Formulas.HighestWorld(data).Id
+	end
+	local scale = Formulas.RewardScale(data)
+	local xpScale = 1 + data.Level / 5
+	return {
+		Id = template.Id,
+		Title = template.Title,
+		Objective = objective,
+		P = 0,
+		Claimed = false,
+		Rewards = {
+			Coins = math.floor((template.Coins or 0) * scale),
+			Crystals = template.Crystals or 0,
+			XP = math.floor((template.XP or 0) * xpScale),
+		},
+	}
 end
 
 return QuestLogic

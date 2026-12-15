@@ -154,43 +154,6 @@ end
 -- Daily & weekly missions
 ----------------------------------------------------------------------------------------------------
 
-local function resolveAmount(value, data): number
-	if type(value) == "number" then
-		return value
-	end
-	local scale = Formulas.RewardScale(data)
-	if value == "$sell" then
-		return math.max(100, math.floor(300 * scale / 50 + 0.5) * 50)
-	elseif value == "$xp" then
-		return math.max(100, math.floor(Formulas.XPToNext(data.Level) * 0.6 / 10 + 0.5) * 10)
-	elseif value == "$weeklycoins" then
-		return math.max(1000, math.floor(5000 * scale / 100 + 0.5) * 100)
-	end
-	return 1
-end
-
-local function makeMission(template, data)
-	local objective = table.clone(template.Objective)
-	objective.Amount = resolveAmount(objective.Amount, data)
-	if objective.World == "$highest" then
-		objective.World = Formulas.HighestWorld(data).Id
-	end
-	local scale = Formulas.RewardScale(data)
-	local xpScale = 1 + data.Level / 5
-	return {
-		Id = template.Id,
-		Title = template.Title,
-		Objective = objective,
-		P = 0,
-		Claimed = false,
-		Rewards = {
-			Coins = math.floor((template.Coins or 0) * scale),
-			Crystals = template.Crystals or 0,
-			XP = math.floor((template.XP or 0) * xpScale),
-		},
-	}
-end
-
 function QuestService:RefreshMissions(player: Player)
 	local data = getData(player)
 	if not data then
@@ -203,7 +166,7 @@ function QuestService:RefreshMissions(player: Player)
 	if data.Quests.Daily.Day ~= day then
 		local list = {}
 		for _, template in QuestLogic.PickTemplates(Content.DailyTemplates, QuestConfig.DailyCount, day * 31 + 7) do
-			table.insert(list, makeMission(template, data))
+			table.insert(list, QuestLogic.MakeMission(template, data))
 		end
 		data.Quests.Daily = { Day = day, List = list }
 		dirty = true
@@ -211,7 +174,7 @@ function QuestService:RefreshMissions(player: Player)
 	if data.Quests.Weekly.Week ~= week then
 		local list = {}
 		for _, template in QuestLogic.PickTemplates(Content.WeeklyTemplates, QuestConfig.WeeklyCount, week * 53 + 3) do
-			table.insert(list, makeMission(template, data))
+			table.insert(list, QuestLogic.MakeMission(template, data))
 		end
 		data.Quests.Weekly = { Week = week, List = list }
 		dirty = true
