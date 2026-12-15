@@ -42,21 +42,26 @@ function Structures.Gate(parent: Instance, cf: CFrame, color: Color3, title: str
 	portal.CanQuery = true
 	Build.Particles(portal, "Sparkle", color, 1.6).Rate = 14
 	Build.Light(portal, color, 18, 1.5)
+	-- walking into the portal travels: an invisible, thicker trigger so that
+	-- fast movement (Wind Dash) cannot skip through the thin portal surface
+	local trigger = Build.Block(m, "PortalTrigger", Vector3.new(8.6, 10.6, 3), cf * CFrame.new(0, 6.6, 0), color)
+	trigger.Transparency = 1
+	trigger.CastShadow = false
+	trigger.CanTouch = true
 	local label = Build.Billboard(portal, title, Vector3.new(0, 8.5, 0), { Size = UDim2.fromOffset(260, 44), MaxDistance = 160 })
-	if subtitle then
-		local sub = Instance.new("TextLabel")
-		sub.Name = "Sub"
-		sub.BackgroundTransparency = 1
-		sub.Position = UDim2.fromScale(0, 1)
-		sub.Size = UDim2.fromScale(1, 0.6)
-		sub.Font = Enum.Font.GothamBold
-		sub.TextScaled = true
-		sub.Text = subtitle
-		sub.TextColor3 = rgb(255, 240, 200)
-		sub.TextStrokeTransparency = 0.4
-		sub.Parent = label
-	end
-	return m, portal
+	-- the client rewrites this line per player ("Walk in to travel" / what is missing)
+	local sub = Instance.new("TextLabel")
+	sub.Name = "Sub"
+	sub.BackgroundTransparency = 1
+	sub.Position = UDim2.fromScale(0, 1)
+	sub.Size = UDim2.fromScale(1, 0.6)
+	sub.Font = Enum.Font.GothamBold
+	sub.TextScaled = true
+	sub.Text = subtitle or "Walk in to travel"
+	sub.TextColor3 = rgb(255, 240, 200)
+	sub.TextStrokeTransparency = 0.4
+	sub.Parent = label
+	return m, portal, trigger
 end
 
 function Structures.Chest(parent: Instance, cf: CFrame, trim: Color3)

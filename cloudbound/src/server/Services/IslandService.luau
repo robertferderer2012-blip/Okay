@@ -14,6 +14,7 @@
 	Everything is validated on the server; the client only sends intents.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 
@@ -341,13 +342,11 @@ local function buildLandmarks(player: Player, plot: Plot)
 	})
 	ledge.Anchored = true
 	local green = Content.World.green
-	local gate, portal = Structures.Gate(landmarks, CFrame.lookAt(ledgeCenter + Vector3.new(0, 0.5, -3), center), green.Theme.AtmosphereColor, green.Icon .. " " .. green.Name, "Explore the skies")
+	local gate, portal, trigger = Structures.Gate(landmarks, CFrame.lookAt(ledgeCenter + Vector3.new(0, 0.5, -3), center), green.Theme.AtmosphereColor, green.Icon .. " " .. green.Name, "Walk in to explore the skies")
 	gate.Name = "HubGate"
 	portal:SetAttribute("Destination", "green")
-	local prompt = Services.WorldService.AddPrompt(portal, "Travel", green.Name, 0)
-	prompt.Triggered:Connect(function(who)
-		Services.WorldService:TravelToWorld(who, "green")
-	end)
+	CollectionService:AddTag(portal, "WorldGate")
+	Services.WorldService.ConnectPortal(trigger, "green")
 
 	-- waterfalls from level 4
 	if level >= 4 then

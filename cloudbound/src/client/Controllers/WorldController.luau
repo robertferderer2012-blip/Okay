@@ -374,16 +374,93 @@ local function refreshPrompt(prompt: ProximityPrompt)
 			end
 		end
 	end
-	local parent = prompt.Parent
-	local destination = parent and parent:GetAttribute("Destination")
-	if type(destination) == "string" then
-		local world = Content.World[destination]
-		if world and not world.Event and not data.Worlds[destination] then
-			prompt.ActionText = "🔒 Locked"
-		else
-			prompt.ActionText = "Travel"
-		end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Portals: walk in to travel. The server decides; the client explains and bounces off locked ones.
+----------------------------------------------------------------------------------------------------
+
+local portalDebounce = 0
+
+local function isLocked(destination: string, data): boolean
+	local world = Content.World[destination]
+	return world ~= nil and not world.Event and not data.Worlds[destination]
+end
+
+-- Same order of checks as WorldService:CanUnlock, so the sign never disagrees with the server
+local function gateText(destination: string, data): string
+	if destination == "home" then
+		return "Walk in to fly home"
 	end
+	local world = Content.World[destination]
+	if not world then
+		return ""
+	end
+	if world.Event then
+		return "🎉 Seasonal event · walk in"
+	end
+	if data.Worlds[destination] then
+		return "Walk in to travel"
+	end
+	local unlock = world.Unlock or {}
+	if unlock.Level and data.Level < unlock.Level then
+		return "🔒 Requires level " .. unlock.Level
+	end
+	if unlock.Quest and not data.Quests.Done[unlock.Quest] then
+		local quest = Content.Quest[unlock.Quest]
+		return "🔒 Finish \"" .. (quest and quest.Title or unlock.Quest) .. "\""
+	end
+	if (unlock.Coins or 0) > data.Coins then
+		return "🔒 Requires " .. Format.Abbreviate(unlock.Coins) .. " coins"
+	end
+	return "✨ Ready to unlock · Worlds menu (M)"
+end
+
+local function refreshGate(portal: Instance)
+	local data = State.Data
+	local destination = portal:GetAttribute("Destination")
+	if not data or type(destination) ~= "string" then
+		return
+	end
+	local label = portal:FindFirstChild("Label")
+	local sub = label and label:FindFirstChild("Sub")
+	if sub and sub:IsA("TextLabel") then
+		sub.Text = gateText(destination, data)
+		sub.TextColor3 = if isLocked(destination, data) then Color3.fromRGB(255, 190, 170) else Color3.fromRGB(255, 240, 200)
+	end
+end
+
+local function refreshGates()
+	for _, portal in CollectionService:GetTagged("WorldGate") do
+		refreshGate(portal)
+	end
+end
+
+-- Locked portals push you gently back out the way you came (the server says why)
+local function hookPortal(trigger: BasePart)
+	trigger.Touched:Connect(function(hit)
+		local character = player.Character
+		local data = State.Data
+		local destination = trigger:GetAttribute("Destination")
+		if not character or not data or not hit:IsDescendantOf(character) or type(destination) ~= "string" then
+			return
+		end
+		if not isLocked(destination, data) then
+			return
+		end
+		local now = os.clock()
+		if now < portalDebounce then
+			return
+		end
+		portalDebounce = now + 1
+		local r = root()
+		if not r then
+			return
+		end
+		local look = trigger.CFrame.LookVector
+		local side = if (r.Position - trigger.Position):Dot(look) >= 0 then 1 else -1
+		WorldController.Launch(look * side * 34 + Vector3.new(0, 22, 0))
+	end)
 end
 
 local function refreshAll()
@@ -564,6 +641,13 @@ function WorldController.Start()
 		hookCrumble(part)
 	end
 	CollectionService:GetInstanceAddedSignal("Crumble"):Connect(hookCrumble)
+	for _, part in CollectionService:GetTagged("PortalTrigger") do
+		hookPortal(part)
+	end
+	CollectionService:GetInstanceAddedSignal("PortalTrigger"):Connect(hookPortal)
+	CollectionService:GetInstanceAddedSignal("WorldGate"):Connect(function(portal)
+		task.defer(refreshGate, portal)
+	end)
 	CollectionService:GetInstanceAddedSignal("Chest"):Connect(function(base)
 		task.defer(refreshChest, base)
 	end)
@@ -587,6 +671,7 @@ function WorldController.Start()
 		onDescendant(d)
 	end
 
+	State.Watch({ "Worlds", "Level", "Coins", "Quests" }, refreshGates)
 	State.Watch({ "Exploration", "ToolTier", "Creatures", "Worlds", "Ascension", "Abilities" }, function()
 		refreshAll()
 		WorldController.RefreshHidden()

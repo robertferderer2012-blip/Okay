@@ -54,6 +54,7 @@ rojo build default.project.json -o Cloudbound.rbxlx
 
 | Action | Keyboard / mouse | Gamepad | Touch |
 |---|---|---|---|
+| Travel to another world / home | walk into the glowing portal | walk in | walk in |
 | Harvest, befriend, open chests, talk | **E** on the prompt | X | tap the prompt |
 | Double jump (Cloud Hop) | **Space** in the air | A in the air | jump button |
 | Glide (Sky Glide) | hold **Space** while falling | hold A | Glide button |

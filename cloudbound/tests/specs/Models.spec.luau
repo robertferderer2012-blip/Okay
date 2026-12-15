@@ -169,4 +169,50 @@ return function(t)
 			expect(problems).toBeEmpty()
 		end)
 	end)
+
+	describe("portals", function()
+		local Structures = t.Loader.LoadServer("World.Structures")
+		local G = t.Loader.Globals
+
+		it("are walked into: a touch trigger and no button prompt", function()
+			local folder = G.Instance.new("Folder")
+			local gate, portal, trigger = Structures.Gate(folder, G.CFrame.new(0, 50, 0), G.Color3.new(1, 1, 1), "Test", nil)
+			expect(trigger ~= nil and trigger.Name == "PortalTrigger").toBeTruthy()
+			expect(trigger.CanTouch).toBe(true)
+			expect(trigger.CanCollide).toBe(false)
+			expect(trigger.Transparency).toBe(1)
+			-- thick enough that a Wind Dash cannot skip it, and covers the opening
+			expect(trigger.Size.Z).toBeAtLeast(2)
+			expect(trigger.Size.X).toBeAtLeast(portal.Size.X - 1)
+			expect(trigger.Size.Y).toBeAtLeast(portal.Size.Y - 1)
+			expect(portal.CanCollide).toBe(false)
+			for _, d in gate:GetDescendants() do
+				if d:IsA("ProximityPrompt") then
+					error("a gate still has a button prompt")
+				end
+			end
+			local label = portal:FindFirstChild("Label")
+			expect(label ~= nil and label:FindFirstChild("Sub") ~= nil).toBeTruthy()
+		end)
+
+		it("is connected wherever the server builds a gate", function()
+			local fs = require("@lune/fs")
+			local problems = {}
+			for _, path in t.Source.List(t.Root, "src/server") do
+				local text = fs.readFile(t.Root .. "/" .. path)
+				local _, gates = text:gsub("Structures%.Gate%(", "")
+				local _, connects = text:gsub("ConnectPortal%(", "")
+				if path:find("Structures%.luau$") then
+					gates -= 1 -- the definition
+				end
+				if path:find("WorldService%.luau$") then
+					connects -= 1 -- the definition
+				end
+				if gates > connects then
+					table.insert(problems, path .. " builds " .. gates .. " gate(s) but connects " .. connects)
+				end
+			end
+			expect(problems).toBeEmpty()
+		end)
+	end)
 end

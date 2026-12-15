@@ -34,6 +34,8 @@ WorldService.WorldBuilt = Signal.new()
 local worldsFolder: Folder
 local travelCooldown: { [Player]: number } = {}
 local lastSafe: { [Player]: CFrame } = {}
+local portalGrace: { [Player]: number } = {} -- no portal right after arriving somewhere
+local portalNotice: { [Player]: { [string]: number } } = {} -- throttles "locked" messages per portal
 
 function WorldService:Init(services)
 	Services = services
@@ -102,6 +104,7 @@ function WorldService:Teleport(player: Player, cf: CFrame, locationName: string?
 		player:RequestStreamAroundAsync(cf.Position, 5)
 	end)
 	character:PivotTo(cf)
+	portalGrace[player] = os.clock() + 1.5
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
 		root.AssemblyLinearVelocity = Vector3.zero
@@ -144,27 +147,110 @@ local function addPrompt(part: BasePart, action: string, object: string, hold: n
 end
 WorldService.AddPrompt = addPrompt
 
-local function gateTriggered(player: Player, destination: string)
+-- Says something at most once every few seconds per portal (players may stand in one)
+local function portalSay(player: Player, destination: string, text: string, kind: string)
 	local now = os.clock()
-	if (travelCooldown[player] or 0) > now then
-		return
+	local map = portalNotice[player] or {}
+	portalNotice[player] = map
+	if (map[destination] or 0) > now then
+		return false
 	end
-	travelCooldown[player] = now + 2
-	if destination == "home" then
-		Services.IslandService:SendHome(player)
+	map[destination] = now + 6
+	Notify.Send(player, text, kind :: any)
+	return true
+end
+
+-- A player walked into a portal. Every rule of the Travel remote applies here too.
+function WorldService:EnterPortal(player: Player, destination: string)
+	local now = os.clock()
+	if (portalGrace[player] or 0) > now or (travelCooldown[player] or 0) > now then
 		return
 	end
 	local data = Services.DataService:Get(player)
-	local world = Content.World[destination]
-	if not data or not world then
+	if not data then
 		return
 	end
-	if WorldService:HasAccess(data, world) then
-		WorldService:TravelToWorld(player, destination)
+	local world = Content.World[destination]
+	if world and world.Event and not self:IsAvailable(world) then
+		return -- hidden event gate
+	end
+	if Services.TradeService:IsTrading(player) then
+		portalSay(player, destination, "Finish your trade first", "Error")
+		return
+	end
+	if Services.AscensionService:IsInTrial(player) then
+		portalSay(player, destination, "You are in a Sky Trial!", "Error")
+		return
+	end
+	if destination == "home" then
+		travelCooldown[player] = now + 2
+		Services.IslandService:SendHome(player)
+		return
+	end
+	if not world then
+		return
+	end
+	if self:HasAccess(data, world) then
+		travelCooldown[player] = now + 2
+		local ok, reason = self:TravelToWorld(player, destination)
+		if not ok and reason then
+			portalSay(player, destination, reason, "Error")
+		end
+		return
+	end
+	-- locked: say exactly what is missing (the client bounces the player back)
+	local ok, reason = self:CanUnlock(data, world)
+	if ok then
+		if portalSay(player, destination, world.Name .. " is ready to unlock!", "Info") then
+			Notify.Effect(player, "OpenPanel", { Panel = "Worlds", Focus = destination })
+		end
 	else
-		local ok, reason = WorldService:CanUnlock(data, world)
-		Notify.Send(player, if ok then (world.Name .. " is ready to unlock! Open the Worlds menu.") else (world.Name .. ": " .. reason), if ok then "Info" else "Error")
-		Notify.Effect(player, "OpenPanel", { Panel = "Worlds", Focus = destination })
+		portalSay(player, destination, "🔒 " .. world.Name .. ": " .. tostring(reason), "Error")
+	end
+end
+
+local function playerFromHit(hit: BasePart): Player?
+	local character = hit:FindFirstAncestorOfClass("Model")
+	local player = character and Players:GetPlayerFromCharacter(character)
+	if not player then
+		return nil
+	end
+	local humanoid = (character :: Model):FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then
+		return nil
+	end
+	return player
+end
+
+-- Makes a portal trigger travel to `destination` when a player walks into it
+function WorldService.ConnectPortal(trigger: BasePart, destination: string)
+	trigger.CanTouch = true
+	trigger:SetAttribute("Destination", destination)
+	CollectionService:AddTag(trigger, "PortalTrigger")
+	trigger.Touched:Connect(function(hit)
+		local player = playerFromHit(hit)
+		if player then
+			WorldService:EnterPortal(player, destination)
+		end
+	end)
+end
+
+-- Shows or hides a whole gate (event gates exist only while their event runs)
+local function setGateShown(gate: Instance, shown: boolean)
+	for _, part in gate:GetDescendants() do
+		if part:IsA("BasePart") then
+			if part:GetAttribute("ShownTransparency") == nil then
+				part:SetAttribute("ShownTransparency", part.Transparency)
+				part:SetAttribute("ShownCollide", part.CanCollide)
+			end
+			part.Transparency = if shown then part:GetAttribute("ShownTransparency") else 1
+			part.CanCollide = shown and part:GetAttribute("ShownCollide") == true
+			if part.Name == "PortalTrigger" then
+				part.CanTouch = shown
+			end
+		elseif part:IsA("ParticleEmitter") or part:IsA("Light") or part:IsA("BillboardGui") then
+			(part :: any).Enabled = shown
+		end
 	end
 end
 
@@ -196,28 +282,15 @@ local function buildGates(info)
 			elseif target and target.Event then
 				subtitle = "Seasonal event"
 			end
-			local gate, portal = Structures.Gate(folder, cf, color, title, subtitle)
+			local gate, portal, trigger = Structures.Gate(folder, cf, color, title, subtitle)
 			gate.Name = "Gate_" .. destination
 			portal:SetAttribute("Destination", destination)
 			CollectionService:AddTag(portal, "WorldGate")
-			local prompt = addPrompt(portal, "Travel", if target then target.Name else "My Island", 0)
-			prompt.MaxActivationDistance = 16
-			prompt.Triggered:Connect(function(player)
-				gateTriggered(player, destination)
-			end)
+			WorldService.ConnectPortal(trigger, destination)
 			if target and target.Event then
 				gate:SetAttribute("Event", target.Event)
 				-- hide the event gate when its event is not running
-				if not WorldService:IsAvailable(target) then
-					for _, part in gate:GetDescendants() do
-						if part:IsA("BasePart") then
-							part.Transparency = 1
-							part.CanCollide = false
-						elseif part:IsA("ProximityPrompt") or part:IsA("ParticleEmitter") or part:IsA("Light") or part:IsA("BillboardGui") then
-							(part :: any).Enabled = false
-						end
-					end
-				end
+				setGateShown(gate, WorldService:IsAvailable(target))
 			end
 		end
 	end
@@ -392,7 +465,20 @@ function WorldService:Start()
 			for _, world in Content.Worlds do
 				if world.Event and Content.IsEventActive(world.Event) and not WorldService.Infos[world.Id] then
 					self:BuildWorld(world)
-					Notify.Announce("🎉 " .. world.Name .. " has opened! Visit it from the Worlds menu.")
+					-- reveal its gate in the hub that was hidden at server start
+					local hub = WorldService.Infos.green
+					local gate = hub and hub.Folder:FindFirstChild("Gate_" .. world.Id, true)
+					if gate then
+						setGateShown(gate, true)
+					end
+					Notify.Announce("🎉 " .. world.Name .. " has opened! Walk through its gate on Green Cloud Island.")
+				elseif world.Event and not Content.IsEventActive(world.Event) then
+					-- the event ended: hide its hub gate so no gate leads nowhere
+					local hub = WorldService.Infos.green
+					local gate = hub and hub.Folder:FindFirstChild("Gate_" .. world.Id, true)
+					if gate then
+						setGateShown(gate, false)
+					end
 				end
 			end
 		end
@@ -414,6 +500,8 @@ function WorldService:Start()
 		travelCooldown[player] = nil
 		lastSafe[player] = nil
 		lavaDebounce[player] = nil
+		portalGrace[player] = nil
+		portalNotice[player] = nil
 	end)
 
 	Net.Handle("UnlockWorld", function(player, worldId: string)

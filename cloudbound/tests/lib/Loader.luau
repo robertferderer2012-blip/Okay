@@ -330,11 +330,7 @@ local function requireNode(node: Node)
 		end
 		return requireNode(targetNode)
 	end
-	env.game = setmetatable({}, {
-		__index = function(_, key)
-			error("game." .. tostring(key) .. " is not available to modules loaded under Lune (" .. node.Name .. ")", 2)
-		end,
-	})
+	env.game = Loader.Game
 	local ok, result = pcall(function()
 		local chunk = luau.load(source, { debugName = node.File, environment = env })
 		return chunk()
@@ -348,13 +344,53 @@ local function requireNode(node: Node)
 end
 
 -- Mounts the project's src folder. Returns the Shared node proxy.
+-- The few engine services pure builder modules touch at load time
+local CollectionServiceShim = {
+	AddTag = function(_, instance, tag: string)
+		instance:AddTag(tag)
+	end,
+	HasTag = function(_, instance, tag: string)
+		return instance:HasTag(tag)
+	end,
+}
+
 function Loader.Mount(srcPath: string)
 	local root = newNode("game", "DataModel", nil, nil)
 	local replicated = newNode("ReplicatedStorage", "Folder", root, nil)
+	local serverScripts = newNode("ServerScriptService", "Folder", root, nil)
 	mount(srcPath .. "/shared", "Shared", replicated)
+	mount(srcPath .. "/server", "Server", serverScripts)
 	Loader.Root = root
 	Loader.SharedNode = replicated.Children.Shared
+	Loader.ServerNode = serverScripts.Children.Server
+	local services = {
+		ReplicatedStorage = proxyOf(replicated),
+		CollectionService = CollectionServiceShim,
+	}
+	Loader.Game = setmetatable({
+		GetService = function(_, name: string)
+			local service = services[name]
+			if not service then
+				error("game:GetService(\"" .. name .. "\") is not available under Lune", 2)
+			end
+			return service
+		end,
+	}, {
+		__index = function(_, key)
+			error("game." .. tostring(key) .. " is not available to modules loaded under Lune", 2)
+		end,
+	})
 	return proxyOf(Loader.SharedNode)
+end
+
+-- Loads a server module that only builds instances, e.g. "World.Structures"
+function Loader.LoadServer(path: string)
+	local node = Loader.ServerNode
+	for part in path:gmatch("[^%.]+") do
+		node = node.Children[part]
+		assert(node, "no server module " .. path)
+	end
+	return requireNode(node)
 end
 
 -- Loads a module by dotted path under Shared, e.g. "Logic.Formulas"

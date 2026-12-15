@@ -96,6 +96,8 @@ reads only these markers:
 
 | Marker | Meaning |
 |---|---|
+| tag `PortalTrigger` + attr `Destination` | walk-in portal: the server travels on touch, the client bounces off locked ones |
+| tag `WorldGate` (portal surface) | its sign shows "Walk in to travel" or what is still missing |
 | tag `BouncePad` + attr `Launch` | launches players |
 | tag `Geyser` + attrs `Active`, `Launch` | periodic launcher |
 | tag `HiddenPlatform` + attr `RevealTransparency` | revealed by Shadow Sight or proximity |
